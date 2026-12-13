@@ -93,10 +93,7 @@ def whisper_words(audio_path: Path, language_hint: str = "") -> Tuple[List[Dict[
         ) from exc
 
     model_name = os_model()
-    try:
-        model = WhisperModel(model_name, device="cpu", compute_type="int8")
-    except Exception:
-        model = WhisperModel(model_name, device="cpu", compute_type="int8", download_root=str(Path.home() / ".cache" / "neon"))
+    model = _get_whisper_model(WhisperModel, model_name)
     lang = language_hint if len(language_hint) == 2 else None
     # Decode with FFmpeg and hand Whisper a float32 array: avoids PyAV version issues.
     from . import ffmpeg as media
@@ -111,8 +108,8 @@ def whisper_words(audio_path: Path, language_hint: str = "") -> Tuple[List[Dict[
 
     def run(forced: Optional[str]) -> Tuple[List[Dict[str, Any]], str]:
         segments, info = model.transcribe(
-            samples, beam_size=5, language=forced or lang, word_timestamps=True,
-            vad_filter=False, condition_on_previous_text=False,
+            samples, beam_size=1, language=forced or lang, word_timestamps=True,
+            vad_filter=True, condition_on_previous_text=False,
         )
         collected = []
         for seg in segments:
@@ -131,10 +128,25 @@ def whisper_words(audio_path: Path, language_hint: str = "") -> Tuple[List[Dict[
     return words, detected
 
 
+_WHISPER_CACHE: Dict[str, Any] = {}
+
+
+def _get_whisper_model(whisper_cls: Any, model_name: str) -> Any:
+    if model_name not in _WHISPER_CACHE:
+        try:
+            _WHISPER_CACHE[model_name] = whisper_cls(model_name, device="cpu", compute_type="int8")
+        except Exception:
+            _WHISPER_CACHE[model_name] = whisper_cls(
+                model_name, device="cpu", compute_type="int8",
+                download_root=str(Path.home() / ".cache" / "neon"),
+            )
+    return _WHISPER_CACHE[model_name]
+
+
 def os_model() -> str:
     import os
 
-    return os.environ.get("NEON_WHISPER_MODEL", "small")
+    return os.environ.get("NEON_WHISPER_MODEL", "tiny")
 
 
 def transcript_available() -> bool:

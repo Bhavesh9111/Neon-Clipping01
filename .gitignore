@@ -1,0 +1,33 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Secrets (never commit)
+.env
+.env.*
+!.env.example
+*secret*.json
+*credentials*.json
+google_oauth.json
+cookies*.txt
+token*.json
+
+# Runtime data: database, media, exports, caches
+data/
+!data/.gitkeep
+
+# Node / builds
+node_modules/
+output/
+outputs/
+temp/
+tmp/
+build/
+dist/
+
+# OS
+.DS_Store
+Thumbs.db

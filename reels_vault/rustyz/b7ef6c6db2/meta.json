@@ -1,0 +1,161 @@
+{
+  "reel_id": "b7ef6c6db2",
+  "channel_id": "rustyz",
+  "topic": "Shreeman Legend GTA 5 RP Epic Moment",
+  "created_at": "2026-12-08T02:03:52Z",
+  "file_path": "C:\\Users\\bhave\\Downloads\\neonclipping-main\\neonclipping-main\\reels_vault\\rustyz\\b7ef6c6db2\\reel.mp4",
+  "size_mb": 7.83,
+  "qc": {
+    "verified": true,
+    "duration": 24.5,
+    "resolution": "1080x1920",
+    "fps": 30.0,
+    "has_audio": true,
+    "size_bytes": 8215440,
+    "black_frame_segments": 0,
+    "contact_sheet": "C:\\Users\\bhave\\Downloads\\neonclipping-main\\neonclipping-main\\data\\studio\\9d2308602b2f\\render_v2_final_contact.jpg",
+    "ffmpeg_skill_check": {
+      "status": "completed",
+      "output": null,
+      "dry_run": false,
+      "commands": [
+        "'C:\\Users\\bhave\\Downloads\\neonclipping-main\\neonclipping-main\\.venv\\Scripts\\ffmpeg.EXE' -hide_banner -nostdin -protocol_whitelist file -i 'C:\\Users\\bhave\\Downloads\\neonclipping-main\\neonclipping-main\\data\\studio\\9d2308602b2f\\render_v2_final.mp4' -map 0:a:0 -vn -af loudnorm=I=-14:TP=-1:LRA=11:print_format=json -f null -"
+      ],
+      "verified": false,
+      "lossless": false,
+      "verification": [],
+      "platform": "shorts",
+      "checks": [
+        {
+          "check": "duration",
+          "status": "PASS",
+          "value": "24.50s",
+          "expected": "<= 180s",
+          "fix": "choose what to keep with cut.py, or explicitly retime with fit.py --duration N --method speed",
+          "reason": "",
+          "kind": "judgement",
+          "basis": "guidance"
+        },
+        {
+          "check": "aspect",
+          "status": "PASS",
+          "value": "9:16",
+          "expected": "9:16/1:1",
+          "fix": "fit.py --aspect 9:16 --fit pad (keeps everything, adds bars) or crop (fills the frame, loses the edges: check the subject with look.py)",
+          "reason": "",
+          "kind": "judgement",
+          "basis": "requirement"
+        },
+        {
+          "check": "resolution",
+          "status": "PASS",
+          "value": "1080x1920",
+          "expected": "short side >= 1080",
+          "fix": "upscaling will not add detail; re-export from the master",
+          "reason": "",
+          "kind": "judgement",
+          "basis": "requirement"
+        },
+        {
+          "check": "fps",
+          "status": "PASS",
+          "value": "30",
+          "expected": "<= 60",
+          "fix": "fit.py --fps 30 (drops half the frames of 60 fps motion; fine for talking heads, visible on sports/gaming)",
+          "reason": "",
+          "kind": "judgement",
+          "basis": "requirement"
+        },
+        {
+          "check": "vfr",
+          "status": "PASS",
+          "value": "constant",
+          "expected": "constant",
+          "fix": "fit.py --fps N (any re-encode conforms it)",
+          "reason": "",
+          "kind": "format",
+          "basis": "requirement"
+        },
+        {
+          "check": "video codec",
+          "status": "PASS",
+          "value": "h264",
+          "expected": "h264/hevc",
+          "fix": "export.py --preset shorts",
+          "reason": "",
+          "kind": "format",
+          "basis": "requirement"
+        },
+        {
+          "check": "colour",
+          "status": "WARN",
+          "value": "bt470bg matrix, primaries/transfer untagged",
+          "expected": "bt709/bt709 tagged (or HDR)",
+          "fix": "export.py (any re-encode here converts the BT.601 matrix to BT.709); color.py --retag bt709 only relabels it: right only if the pixels really are BT.709",
+          "reason": "a player that honours the BT.601 tag and one that ignores it on HD video (decoding it as BT.709) show different colours",
+          "kind": "format",
+          "basis": "requirement"
+        },
+        {
+          "check": "file size",
+          "status": "PASS",
+          "value": "7.8 MB",
+          "expected": "<= 262144 MB",
+          "fix": "export.py --crf 24 or lower resolution",
+          "reason": "",
+          "kind": "format",
+          "basis": "guidance"
+        },
+        {
+          "check": "audio",
+          "status": "PASS",
+          "value": "aac 2ch 48000Hz",
+          "expected": "present",
+          "fix": "",
+          "reason": "",
+          "kind": "format",
+          "basis": "requirement"
+        },
+        {
+          "check": "subtitles",
+          "status": "WARN",
+          "value": "none",
+          "expected": ">= 1 language-tagged subtitle track",
+          "fix": "caption.py video.mp4 --mode mux --srt subs.srt:en -o video_subs.mkv (streams are copied)",
+          "reason": "subtitles are optional, but they are the cheapest accessibility win a delivery has",
+          "kind": "format",
+          "basis": "requirement"
+        },
+        {
+          "check": "loudness",
+          "status": "PASS",
+          "value": "-13.1 LUFS",
+          "expected": "-14 \u00b1 2 LUFS",
+          "fix": "loudness.py -I -14 for speech or music; leave ambience/near-silence (<= -40 LUFS) alone and say so",
+          "reason": "",
+          "kind": "judgement",
+          "basis": "requirement"
+        },
+        {
+          "check": "true peak",
+          "status": "PASS",
+          "value": "-1.0 dBTP",
+          "expected": "<= -1 dBTP (+0.1 dB tolerance)",
+          "fix": "loudness.py --tp -1",
+          "reason": "",
+          "kind": "judgement",
+          "basis": "requirement"
+        }
+      ],
+      "failed": 0,
+      "warnings": 2,
+      "ok": true,
+      "input_identity": {
+        "size": 8215440,
+        "mtime_ns": 1796695428086628000
+      }
+    }
+  },
+  "uploaded": false,
+  "youtube_url": ""
+}

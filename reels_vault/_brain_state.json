@@ -1,0 +1,73 @@
+{
+  "main_brain": {
+    "name": "JARVIS MAIN BRAIN",
+    "mode": "approval",
+    "global_guardrails": [
+      "Always apply transformative editing (captions, hook banner, grading, framing) before upload",
+      "Reject duplicate or low-energy (<45 score) topics automatically",
+      "Save all generated reels strictly inside reels_vault/<channel>/<reel_id>/",
+      "Run FFmpeg QC (duration, resolution, loudness -14 LUFS) on every output"
+    ],
+    "do_not_upload": [
+      "watermarked reuploads",
+      "static slideshows",
+      "off-niche wedding/spam"
+    ],
+    "daily_stats": {
+      "researched": 14,
+      "approved": 1,
+      "rejected": 0,
+      "created": 1,
+      "scheduled": 0,
+      "uploaded": 0
+    }
+  },
+  "small_brains": {
+    "rustyz": {
+      "channel_id": "rustyz",
+      "label": "RustyZ (@rustyp2p)",
+      "enabled": true,
+      "niche": "Indian Gaming, GTA 5 RP, Shreeman Legend, GamerFleet, CarryMinati, Bigg Boss, Roadies",
+      "language": "hinglish",
+      "format_mix": "3 Shorts + 1 Long",
+      "caption_style": "hormozi",
+      "upload_rules": "High-energy gaming/comedy moments, Hinglish hook, peak IST hours",
+      "do_not_upload": [
+        "slow intros > 4s",
+        "unsubtitled clips"
+      ],
+      "topics": [
+        "GTA 5 RP Shreeman Legend funny moments",
+        "GamerFleet viral highlights",
+        "Bigg Boss 18 fight drama",
+        "India's Got Latent roast"
+      ]
+    },
+    "comedy": {
+      "channel_id": "comedy",
+      "label": "Desi Comedy & Shows",
+      "enabled": false,
+      "niche": "Tanmay Bhat, Mythpat, Zakir Khan, Anubhav Singh Bassi, Laughter Chefs",
+      "language": "hinglish",
+      "format_mix": "Shorts 9:16",
+      "caption_style": "bold",
+      "upload_rules": "Punchline-first 30-45s clips",
+      "do_not_upload": [
+        "copyrighted full songs"
+      ],
+      "topics": [
+        "Tanmay Bhat reaction stream",
+        "Mythpat funny moments",
+        "Laughter Chefs viral"
+      ]
+    }
+  },
+  "decisions": [
+    {
+      "ts": "2026-12-08T02:02:48Z",
+      "channel": "rustyz",
+      "approved": "Shreeman Legend GTA 5 RP Epic Moment",
+      "rejected": []
+    }
+  ]
+}

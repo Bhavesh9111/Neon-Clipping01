@@ -1,0 +1,17 @@
+node_modules
+dist
+.vercel
+yarn-error.log
+public/*
+!public/.gitkeep
+!public/example*
+coverage
+.env
+.env.prod
+.env.dev
+access_token.json
+google-youtube.json
+google-refresh.ts
+token.json
+video/tmp
+public

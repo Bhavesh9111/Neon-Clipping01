@@ -345,6 +345,153 @@ def video_thumb(request: Request, video_id: str) -> FileResponse:
     return FileResponse(path, media_type="image/jpeg")
 
 
+@router.post("/videos/upload")
+async def upload_video(request: Request, file: UploadFile = File(...), title: str = Query("Uploaded video")) -> Dict[str, Any]:
+    """Upload a video you own (MP4/MKV/MOV/WEBM)."""
+    account = user(request)
+    suffix = Path(file.filename or "video.mp4").suffix.lower()
+    if suffix not in (".mp4", ".mkv", ".mov", ".webm", ".m4v"):
+        raise HTTPException(400, "Choose an MP4, MOV, MKV or WEBM file.")
+    video_id = db.uid()
+    target = pipeline.source_path(video_id)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    size = 0
+    with target.open("wb") as out:
+        while chunk := await file.read(4 * 1024 * 1024):
+            size += len(chunk)
+            if size > MAX_UPLOAD_BYTES:
+                out.close()
+                target.unlink(missing_ok=True)
+                raise HTTPException(413, "The file is larger than the upload limit.")
+            out.write(chunk)
+    try:
+        meta = render.ffmpeg.probe(target)
+    except Exception as exc:
+        target.unlink(missing_ok=True)
+        raise HTTPException(400, f"This file is not a readable video: {exc}") from exc
+    thumb = pipeline.video_dir(video_id) / "thumb.jpg"
+    try:
+        render.ffmpeg.thumbnail(target, thumb, 1.0)
+    except Exception:
+        pass
+    db.insert("videos", {
+        "id": video_id, "user_id": account["id"], "youtube_id": "", "url": "", "title": title[:120] or "Uploaded video",
+        "channel": "Your upload", "thumbnail": "", "duration": meta["duration"], "language": "",
+        "transcript_json": "[]", "transcript_source": "", "source_path": str(target), "status": "ready",
+        "meta_json": json.dumps(meta), "created_at": db.now(),
+    })
+    return {"video": video_public(db.one("SELECT * FROM videos WHERE id = ?", [video_id]))}
+
+
+# ── AI providers & token usage ──────────────────────────────────────────────
+@router.get("/ai/providers")
+def ai_providers(request: Request) -> Dict[str, Any]:
+    user(request)
+    from . import providers
+    return {"providers": providers.configured_providers(), "defaults": providers.DEFAULT_AGENT_MODELS}
+
+
+@router.post("/ai/connect")
+def ai_connect(request: Request, body: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
+    import os
+    user(request)
+    prov = str(body.get("provider") or "").lower()
+    key = str(body.get("api_key") or "").strip()
+    env_map = {"openai": "OPENAI_API_KEY", "anthropic": "ANTHROPIC_API_KEY", "gemini": "GEMINI_API_KEY"}
+    if prov not in env_map or not key:
+        raise HTTPException(400, "Valid provider and API key are required.")
+    os.environ[env_map[prov]] = key
+    from . import providers
+    return {"providers": providers.configured_providers()}
+
+
+@router.post("/ai/disconnect")
+def ai_disconnect(request: Request, body: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
+    import os
+    user(request)
+    prov = str(body.get("provider") or "").lower()
+    env_map = {"openai": "OPENAI_API_KEY", "anthropic": "ANTHROPIC_API_KEY", "gemini": "GEMINI_API_KEY"}
+    if prov not in env_map:
+        raise HTTPException(400, "Unknown provider.")
+    os.environ.pop(env_map[prov], None)
+    from . import providers
+    return {"providers": providers.configured_providers()}
+
+
+@router.get("/ai/usage")
+def ai_usage(request: Request) -> Dict[str, Any]:
+    user(request)
+    from . import providers
+    return {"usage": providers.usage_summary()}
+
+
+@router.get("/hardware")
+def hardware_status(request: Request) -> Dict[str, Any]:
+    user(request)
+    from . import hardware
+    return {"hardware": hardware.detect_hardware()}
+
+
+@router.post("/animation/story")
+def animation_story(request: Request, body: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
+    user(request)
+    from . import animation
+    topic = str(body.get("topic") or "").strip()
+    if not topic:
+        raise HTTPException(400, "Topic is required.")
+    style = str(body.get("style") or "stickman")
+    scenes = int(body.get("scenes") or 4)
+    return {"story": animation.generate_story_and_storyboard(topic, style, scenes)}
+
+
+@router.post("/animation/render")
+def animation_render(request: Request, body: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
+    account = user(request)
+    from . import animation, render as rmod
+    story = body.get("story") or {}
+    if not story.get("scenes"):
+        raise HTTPException(400, "Storyboard scenes are required.")
+    aspect = str(body.get("aspect") or "9:16")
+    font = str(rmod.find_font("en"))
+    try:
+        return animation.render_animation(account["id"], story, aspect=aspect, font_path=font)
+    except RuntimeError as exc:
+        msg = str(exc)
+        code = 429 if "429" in msg else 502 if ("400" in msg or "401" in msg or "image generation failed" in msg) else 500
+        raise HTTPException(code, msg) from exc
+
+
+@router.get("/animation/file/{project_id}")
+def animation_file(request: Request, project_id: str) -> FileResponse:
+    user(request)
+    safe_id = "".join(c for c in project_id if c.isalnum() or c in ("-", "_"))
+    path = EXPORT_DIR / f"anim_{safe_id}.mp4"
+    if not path.is_file():
+        raise HTTPException(404, "Animation file not found.")
+    return FileResponse(path, media_type="video/mp4", filename=path.name)
+
+
+@router.post("/clips/{clip_id}/publish")
+def generate_publish_package(request: Request, clip_id: str) -> Dict[str, Any]:
+    account = user(request)
+    clip = db.one("SELECT * FROM clips WHERE id = ? AND user_id = ?", [clip_id, account["id"]])
+    if not clip:
+        raise HTTPException(404, "Clip not found")
+    video = db.one("SELECT * FROM videos WHERE id = ? AND user_id = ?", [clip["video_id"], account["id"]])
+    if not video or not video.get("source_path"):
+        raise HTTPException(400, "Source video is not available on disk.")
+    from . import publish, render as rmod
+    words = db.loads(clip.get("words_json"), []) or []
+    transcript = " ".join(str(w.get("text", "")) for w in words)
+    meta = publish.generate_metadata(clip["title"], transcript, clip.get("language") or "en")
+    out_dir = pipeline.video_dir(clip["video_id"]) / "thumbs" / clip_id
+    font = str(rmod.pick_font(clip.get("language") or "en"))
+    thumbs = publish.generate_thumbnails(
+        Path(video["source_path"]), out_dir, float(clip["start"]), float(clip["end"]), meta["title"], font
+    )
+    return {"metadata": meta, "thumbnails": thumbs}
+
+
 # ── jobs ────────────────────────────────────────────────────────────────────
 @router.get("/jobs")
 def list_jobs(request: Request, limit: int = Query(12)) -> Dict[str, Any]:
@@ -362,6 +509,15 @@ def get_job(request: Request, job_id: str, events: bool = True) -> Dict[str, Any
     if events:
         data["events"] = jobs.events(job_id)
     return {"job": data}
+
+
+@router.post("/jobs/{job_id}/cancel")
+def cancel_job(request: Request, job_id: str) -> Dict[str, Any]:
+    account = user(request)
+    job = jobs.cancel(job_id, account["id"])
+    if not job:
+        raise HTTPException(404, "Job not found")
+    return {"job": jobs.serialize(job)}
 
 
 @router.get("/jobs/{job_id}/download")
@@ -595,8 +751,9 @@ def export_file(request: Request, export_id: str, subtitle: bool = False) -> Fil
     row = db.one("SELECT * FROM exports WHERE id = ? AND user_id = ?", [export_id, account["id"]])
     if not row:
         raise HTTPException(404, "Export not found")
-    path = Path(row["srt_path"] if subtitle else row["path"])
-    if not path.exists():
+    raw_path = (row.get("srt_path") if subtitle else row.get("path")) or ""
+    path = Path(raw_path) if raw_path else None
+    if not path or not path.is_file():
         raise HTTPException(404, "The exported file is missing from this server.")
     media = "application/x-subrip" if subtitle else "video/mp4"
     return FileResponse(path, media_type=media, filename=path.name)

@@ -52,7 +52,7 @@ def detect_language(words: List[Dict[str, Any]], hint: str = "") -> str:
         # Hindi and English spoken together: write it as readable Hinglish.
         return "hinglish"
     if deva_ratio >= 0.06:
-        return "hi"
+        return "mr" if hint == "mr" else "hi"
     if hint in ("hi", "hinglish") and latin:
         return "hinglish"
     return hint if len(hint) == 2 else "en"
@@ -60,6 +60,7 @@ def detect_language(words: List[Dict[str, Any]], hint: str = "") -> str:
 
 LANGUAGE_LABELS = {
     "hi": "Hindi (Devanagari)",
+    "mr": "Marathi (Devanagari)",
     "hinglish": "Hinglish (Hindi in Roman letters)",
     "en": "English",
 }

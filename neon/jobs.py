@@ -114,6 +114,16 @@ def create(user_id: str, kind: str, title: str = "", project_id: str = "", paylo
     return job
 
 
+def cancel(job_id: str, user_id: str) -> Optional[Dict[str, Any]]:
+    job = get(job_id, user_id)
+    if not job:
+        return None
+    if job.get("status") in ("queued", "running"):
+        update(job_id, status="cancelled", stage="Stopped", error="Stopped by user.")
+        log_message(job_id, "Stopped by user.", level="warning")
+    return get(job_id, user_id)
+
+
 def submit(job_id: str, func: Callable[..., Any], *args: Any, **kwargs: Any) -> None:
     def runner() -> None:
         update(job_id, status="running", stage="Starting", progress=0.01)

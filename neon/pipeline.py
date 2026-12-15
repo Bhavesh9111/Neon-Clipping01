@@ -127,8 +127,9 @@ def run_analysis(job_id: str, user_id: str, payload: Dict[str, Any]) -> Dict[str
             jobs.log_message(job_id, "No transcript source is available (no captions, faster-whisper not installed). "
                                      "Clips will be chosen from audio energy only.", level="warning")
 
+    no_subtitles = payload.get("language_mode") == "none"
     language = analysis.detect_language(words, language_hint)
-    if payload.get("language_mode") in ("hi", "en", "hinglish"):
+    if payload.get("language_mode") in ("hi", "mr", "en", "hinglish"):
         language = payload["language_mode"]
     jobs.update(job_id, stage="Detecting language", progress=0.62,
                 message=f"Language detected: {analysis.language_label(language)}")
@@ -180,18 +181,25 @@ def run_analysis(job_id: str, user_id: str, payload: Dict[str, Any]) -> Dict[str
     else:
         project_id = project["id"]
 
+    from . import agents
+
     created = []
-    jobs.update(job_id, stage="Generating clips", progress=0.8, message=f"Building {len(clips)} clips")
+    jobs.update(job_id, stage="Generating clips", progress=0.8, message=f"Building {len(clips)} clips with AI team")
     for clip in clips:
         clip_words = analysis.clip_subtitle_words(words, clip["start"], clip["end"], language)
+        excerpt = " ".join(str(w.get("text", "")) for w in clip_words)
+        team_plan = agents.run_editing_team(clip["title"], excerpt, language, float(clip["end"]) - float(clip["start"]))
+        ci = team_plan.get("agents", {}).get("content_intelligence", {})
+        ed = team_plan.get("agents", {}).get("editing", {})
         edit = {
-            "aspect": "9:16",
-            "captions": {"enabled": bool(clip_words), "style": "mrbeast", "position": 0.76},
+            "aspect": ed.get("aspect", "9:16"),
+            "zoom": bool(ed.get("zoom", True)),
+            "captions": {"enabled": False if no_subtitles else bool(clip_words), "style": "mrbeast", "position": 0.76},
         }
         clip_id = db.uid()
         db.insert("clips", {
             "id": clip_id, "user_id": user_id, "project_id": project_id, "video_id": vid,
-            "title": clip["title"], "hook": clip.get("hook", ""), "description": clip.get("description", ""),
+            "title": clip["title"], "hook": ci.get("hook") or clip.get("hook", ""), "description": clip.get("description", ""),
             "start": clip["start"], "end": clip["end"], "score": clip["score"], "reason": clip.get("reason", ""),
             "language": language, "words_json": json.dumps(clip_words),
             "edit_json": json.dumps(edit), "status": "draft", "version": 1,

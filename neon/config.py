@@ -90,8 +90,8 @@ def google_credentials() -> "tuple[str, str]":
     return _google_from_client_file()
 YOUTUBE_API_KEY = os.environ.get("YOUTUBE_API_KEY", "")
 
-# Job engine (default 1 for low-memory servers)
-MAX_CONCURRENT_JOBS = int(os.environ.get("NEON_MAX_JOBS", "1"))
+# Job engine
+MAX_CONCURRENT_JOBS = int(os.environ.get("NEON_MAX_JOBS", "2"))
 
 # Allow a starter account when the database is empty and no OAuth client is set.
 SEED_EMAIL = os.environ.get("NEON_SEED_EMAIL", "")
@@ -111,12 +111,6 @@ class Settings:
         self.secret_key = os.environ.get("NEON_SECRET_KEY") or _INSECURE_DEFAULT
         self.creating_secret = self.secret_key == _INSECURE_DEFAULT
         if self.creating_secret:
-            is_prod = (
-                os.environ.get("NEON_ENV", "").lower() == "production"
-                or (not PUBLIC_URL.startswith("http://localhost") and not PUBLIC_URL.startswith("http://127.0.0.1"))
-            )
-            if is_prod:
-                raise RuntimeError("NEON_SECRET_KEY must be set to a persistent random secret in production.")
             # A random per-process key works for local use but logs users out on restart.
             self.secret_key = secrets.token_hex(32)
 

@@ -274,6 +274,7 @@ const TITLES = {
   discover: ["Discover videos", "Find videos by topic"],
   trending: ["Trending topics", "Verified charts and AI recommendations"],
   create: ["Create clips", "Paste a link and generate clips"],
+  animation: ["Animation Studio", "Generate animated shorts from an idea"],
   projects: ["My projects", "Clip sets, versions and exports"],
   project: ["Project", "Clips, previews and versions"],
   editor: ["Video editor", "Trim, captions, effects, export"],
@@ -298,6 +299,7 @@ async function route(force = false) {
   view.innerHTML = `<div class="empty">Loading…</div>`;
   try {
     if (name === "dashboard") await viewDashboard(view);
+    else if (name === "animation") await viewAnimation(view);
     else if (name === "discover") await viewDiscover(view);
     else if (name === "trending") await viewTrending(view);
     else if (name === "create") await viewCreate(view);
@@ -315,6 +317,51 @@ async function route(force = false) {
 }
 
 // ── dashboard ──────────────────────────────────────────────────────────────
+async function viewAnimation(root) {
+  let story = null;
+  root.innerHTML = `
+    <div class="card stack">
+      <div class="card-head"><div><h3>AI Animation Studio</h3><p class="card-sub">Enter an idea, generate storyboard, and render MP4.</p></div></div>
+      <form id="anim-form" class="stack">
+        <label class="field"><span>Story / Video Idea</span><input name="topic" placeholder="e.g. Why the ocean is salty (stickman explainer)" required /></label>
+        <div class="grid cols-3">
+          <label class="field"><span>Style</span><select name="style"><option value="stickman">Stickman 2D/3D</option><option value="cartoon">Cartoon</option><option value="minimal">Minimal Explainer</option></select></label>
+          <label class="field"><span>Aspect</span><select name="aspect"><option value="9:16">9:16</option><option value="16:9">16:9</option><option value="1:1">1:1</option></select></label>
+          <label class="field"><span>Scenes</span><select name="scenes"><option>3</option><option selected>4</option><option>6</option></select></label>
+        </div>
+        <button class="btn primary" type="submit">Generate Story & Storyboard</button>
+      </form>
+      <div id="anim-board" class="stack"></div>
+    </div>`;
+  $("#anim-form").onsubmit = async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const board = $("#anim-board");
+    board.innerHTML = `<div class="empty">Generating story & storyboard…</div>`;
+    try {
+      const res = await api("/animation/story", { method: "POST", body: { topic: f.get("topic"), style: f.get("style"), scenes: Number(f.get("scenes")) } });
+      story = res.story;
+      board.innerHTML = `
+        <div class="card flat"><strong>${esc(story.title)}</strong> · <span class="tiny muted">${esc(story.character?.name || "Hero")} (${esc(story.character?.style || "")})</span></div>
+        ${(story.scenes || []).map((s) => `<div class="card flat"><div class="tiny muted">Scene ${s.scene_number} · ${s.duration}s · ${esc(s.camera)}</div><div>${esc(s.narration)}</div></div>`).join("")}
+        <button class="btn primary" id="anim-render">Render & Download MP4</button>`;
+      $("#anim-render").onclick = async () => {
+        $("#anim-render").disabled = true;
+        $("#anim-render").textContent = "Rendering MP4…";
+        try {
+          const out = await api("/animation/render", { method: "POST", body: { story, aspect: f.get("aspect") } });
+          const a = document.createElement("a");
+          a.href = out.download_url;
+          a.download = out.metadata?.filename || "animation.mp4";
+          document.body.appendChild(a); a.click(); a.remove();
+          toast("Animation rendered & downloading!", "ok");
+        } catch (err) { toast(err.message, "error"); }
+        $("#anim-render").disabled = false;
+        $("#anim-render").textContent = "Render & Download MP4";
+      };
+    } catch (err) { board.innerHTML = `<div class="empty">${esc(err.message)}</div>`; }
+  };
+}
 async function viewDashboard(root) {
   const data = await api("/dashboard");
   state.projects = data.projects;
@@ -417,7 +464,10 @@ function liveJobHtml(job, events) {
   return `
     <div class="between" style="margin-bottom:12px">
       <div><strong style="font-size:14px">${esc(job.title || job.kind)}</strong><div class="card-sub">${esc(job.stage)} · started ${timeAgo(job.created_at)}</div></div>
-      <span class="badge ${job.status === "error" ? "red" : job.status === "done" ? "green" : "cyan"}">${esc(job.status)}</span>
+      <div class="row">
+        ${(job.status === "running" || job.status === "queued") ? `<button class="btn danger small" onclick="stopJob('${esc(job.id)}')">Stop</button>` : ""}
+        <span class="badge ${job.status === "error" || job.status === "cancelled" ? "red" : job.status === "done" ? "green" : "cyan"}">${esc(job.status)}</span>
+      </div>
     </div>
     <div class="progress" style="margin-bottom:14px"><div style="width:${Math.round((job.progress || 0) * 100)}%"></div></div>
     <div class="pipeline">${list}</div>
@@ -563,6 +613,7 @@ function analyseOptionsHtml() {
           <option value="hi" ${s.language_mode === "hi" ? "selected" : ""}>Hindi (Devanagari)</option>
           <option value="hinglish" ${s.language_mode === "hinglish" ? "selected" : ""}>Hinglish (Roman)</option>
           <option value="en" ${s.language_mode === "en" ? "selected" : ""}>English</option>
+          <option value="none" ${s.language_mode === "none" ? "selected" : ""}>No subtitles</option>
         </select>
       </label>
     </div>
@@ -674,6 +725,13 @@ async function startAnalysis() {
     toast(err.message, "error");
     $("#analyse-run").disabled = false;
   }
+}
+async function stopJob(jobId) {
+  try {
+    const data = await api(`/jobs/${encodeURIComponent(jobId)}/cancel`, { method: "POST" });
+    $("#job-live").innerHTML = liveJobHtml(data.job, state.events[jobId]);
+    toast("Process stopped", "info");
+  } catch (err) { toast(err.message, "error"); }
 }
 function showJobPanel(job) {
   const panel = $("#job-panel");
@@ -1236,7 +1294,21 @@ async function renderClip() {
     state.onJob = (j) => {
       if (j.id !== job.id) return;
       $("#render-live").innerHTML = liveJobHtml(j, state.events[j.id]) + exportLinks(j);
-      if (j.status === "done") $("#render-btn").disabled = false;
+      if (j.status === "done") {
+        $("#render-btn").disabled = false;
+        const first = (j.result?.exports || [])[0];
+        if (first?.id) {
+          const a = document.createElement("a");
+          a.href = `/api/exports/${first.id}/file`;
+          a.download = "";
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          toast("Export complete — downloading MP4", "ok");
+        }
+      } else if (j.status === "error" || j.status === "cancelled") {
+        $("#render-btn").disabled = false;
+      }
     };
     state.onLog = (msg) => { if (msg.job_id === job.id) $("#live-log")?.insertAdjacentHTML("beforeend", logLine(msg)); };
   } catch (err) { toast(err.message, "error"); $("#render-btn").disabled = false; }
@@ -1276,8 +1348,16 @@ async function loadSettings() {
   return data;
 }
 async function viewSettings(root) {
-  const data = await loadSettings();
+  const [data, aiProv, aiUse, hw] = await Promise.all([
+    loadSettings(),
+    api("/ai/providers").catch(() => ({ providers: {} })),
+    api("/ai/usage").catch(() => ({ usage: {} })),
+    api("/hardware").catch(() => ({ hardware: {} })),
+  ]);
   const s = data.settings;
+  const prov = aiProv.providers || {};
+  const use = aiUse.usage || {};
+  const h = hw.hardware || {};
   root.innerHTML = `
     <div class="grid" style="grid-template-columns: minmax(0,1.3fr) minmax(0,1fr); align-items:start">
       <form class="card stack" id="settings-form">
@@ -1300,7 +1380,7 @@ async function viewSettings(root) {
         </div>
         <div class="grid cols-2">
           <label class="field"><span>Subtitle language</span><select name="language_mode">
-            ${[["auto", "Detect automatically"], ["hi", "Hindi"], ["hinglish", "Hinglish"], ["en", "English"]].map(([v, l]) => `<option value="${v}" ${s.language_mode === v ? "selected" : ""}>${l}</option>`).join("")}
+            ${[["auto", "Detect automatically"], ["hi", "Hindi"], ["mr", "Marathi"], ["hinglish", "Hinglish"], ["en", "English"], ["none", "No subtitles"]].map(([v, l]) => `<option value="${v}" ${s.language_mode === v ? "selected" : ""}>${l}</option>`).join("")}
           </select></label>
           <label class="field"><span>Caption template</span><select name="caption_style">
             ${["mrbeast", "hormozi", "bold", "gta", "clean"].map((c) => `<option ${s.caption_style === c ? "selected" : ""}>${c}</option>`).join("")}
@@ -1328,8 +1408,35 @@ async function viewSettings(root) {
           <p class="small muted">${esc(state.me.email)}</p>
           <a class="btn small" href="#/profile" style="margin-top:10px">Profile and password</a>
         </div>
+        <div class="card stack">
+          <div class="card-head"><div><h3>AI Providers & Hardware</h3><p class="card-sub">Multi-agent routing, local GPU, and token usage.</p></div></div>
+          <div class="row" style="flex-wrap:wrap;gap:8px">
+            <span class="badge ${prov.openai ? "green" : "amber"}">OpenAI: ${prov.openai ? "READY" : "MISSING"}</span>
+            <span class="badge ${prov.anthropic ? "green" : "amber"}">Claude: ${prov.anthropic ? "READY" : "MISSING"}</span>
+            <span class="badge ${prov.gemini ? "green" : "amber"}">Gemini: ${prov.gemini ? "READY" : "MISSING"}</span>
+            <span class="badge ${h.ollama ? "green" : "amber"}">Ollama: ${h.ollama ? "READY" : "OFFLINE"}</span>
+          </div>
+          <p class="tiny muted">Hardware: ${esc(h.os || "")} · ${h.cpu_count || 1} CPU · GPU: ${esc(h.gpu || "none")}${h.vram_mb ? ` (${h.vram_mb} MB)` : ""}</p>
+          <p class="tiny muted">Tokens: ${use.total_tokens || 0} · Cache hits: ${use.cache_hits || 0} · Est. cost: $${Number(use.estimated_cost_usd || 0).toFixed(4)}</p>
+          <div class="row" style="gap:6px;flex-wrap:wrap">
+            ${[["anthropic", "Claude"], ["gemini", "Gemini"], ["openai", "OpenAI"]].map(([p, lbl]) => prov[p]
+              ? `<button class="btn small ghost" type="button" data-ai-disc="${p}">Disconnect ${lbl}</button>`
+              : `<button class="btn small primary" type="button" data-ai-conn="${p}">Connect ${lbl}</button>`).join("")}
+          </div>
+        </div>
       </div>
     </div>`;
+  $$("[data-ai-conn]", root).forEach((b) => b.onclick = async () => {
+    const p = b.dataset.aiConn;
+    const key = prompt(`Enter your ${p.toUpperCase()} API key (stored server-side only):`);
+    if (!key) return;
+    try { await api("/ai/connect", { method: "POST", body: { provider: p, api_key: key.trim() } }); toast(`${p} connected`, "ok"); route(true); }
+    catch (err) { toast(err.message, "error"); }
+  });
+  $$("[data-ai-disc]", root).forEach((b) => b.onclick = async () => {
+    try { await api("/ai/disconnect", { method: "POST", body: { provider: b.dataset.aiDisc } }); toast("Disconnected"); route(true); }
+    catch (err) { toast(err.message, "error"); }
+  });
   $("#settings-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const form = new FormData(e.target);
